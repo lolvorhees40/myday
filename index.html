@@ -168,10 +168,13 @@ function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.classList.ad
 function greeting(){const h=new Date().getHours();return h<5?'Late night':h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
 
 /* ---------- constants ---------- */
-const APP_VERSION='1.5 (16 Nov)';
+const APP_VERSION='1.6 (24 Nov)';
 const DEFAULT_SETTINGS={eatBack:50,bodyKg:110,kcal:2300,protein:170,carbs:230,fat:75,water:3000,name:'Zuhair'};
 const DEFAULT_EXERCISES=["Goblet squat","Dumbbell RDL","Incline dumbbell press","Push-ups","Dumbbell row","Lat pulldown","Plank (sec)","Leg press","Dumbbell shoulder press","Bicep curl","Triceps pushdown","Chest press machine","Seated cable row","Lunges"];
-const TEMPLATES={"Full body A":["Goblet squat","Incline dumbbell press","Dumbbell row","Plank (sec)"],"Full body B":["Dumbbell RDL","Push-ups","Lat pulldown","Plank (sec)"]};
+const TEMPLATES={"Anterior":["Bench press","Cable lateral raises","Incline cable flies","Single-leg extensions","Single-arm triceps extensions","Adductors","Weighted dips","Ab crunches"],"Posterior":["Weighted pull-ups","Single-leg hamstring curl","T-bar upper-back row","Single-leg calf raises","Seated dumbbell curls","High-to-low rows","SLDL","Single-arm cable hammer curl","Abductors","Forearm curl","Forearm extension","Rear delt cable"]};
+const TARGETS={"Bench press":[1,6],"Cable lateral raises":[3,7],"Incline cable flies":[1,7],"Single-leg extensions":[1,6,'each leg'],"Single-arm triceps extensions":[1,7,'each arm'],"Adductors":[1,5],"Weighted dips":[1,7,'reps not given, aim 6–8'],"Ab crunches":[1,12,'reps not given, aim 10–15'],"Weighted pull-ups":[1,7],"Single-leg hamstring curl":[1,6,'each leg'],"T-bar upper-back row":[1,5],"Single-leg calf raises":[1,10,'reps not given yet'],"Seated dumbbell curls":[1,7],"High-to-low rows":[1,5],"SLDL":[1,7],"Single-arm cable hammer curl":[1,10,'reps not given yet'],"Abductors":[1,6],"Forearm curl":[1,10,'reps not given yet'],"Forearm extension":[1,10,'reps not given yet'],"Rear delt cable":[1,10,'reps not given yet']};
+const SPLIT_START='2026-11-23',SPLIT=['Anterior','Posterior','Rest'];
+function splitFor(ds){const n=Math.round((new Date(ds+'T12:00:00')-new Date(SPLIT_START+'T12:00:00'))/864e5);return SPLIT[((n%3)+3)%3]}
 const CARDIO=["Incline walk","Walk","Run","Swimming","Bike","Elliptical","Stair climber","Football","Other"];
 const MEALS=["Breakfast","Lunch","Dinner","Snack"];
 const REPEAT={none:'Once',daily:'Every day',weekdays:'Weekdays (Mon–Fri)',weekly:'Every week'};
@@ -185,7 +188,7 @@ const LS='myday-docs-v1';
 function settings(){return Object.assign({},DEFAULT_SETTINGS,state.docs.settings||{})}
 function foods(){return (state.docs.foods&&state.docs.foods.items)||{}}
 function tasksAll(){return (state.docs.tasks&&state.docs.tasks.items)||[]}
-function exercises(){const s=settings();const extra=new Set();allDays().forEach(d=>(d.workouts||[]).forEach(w=>w.type!=='cardio'&&extra.add(w.name)));return [...new Set([...(s.exercises&&s.exercises.length?s.exercises:DEFAULT_EXERCISES),...extra])]}
+function exercises(){const s=settings();const extra=new Set();allDays().forEach(d=>(d.workouts||[]).forEach(w=>w.type!=='cardio'&&extra.add(w.name)));return [...new Set([...Object.values(TEMPLATES).flat(),...(s.exercises&&s.exercises.length?s.exercises:DEFAULT_EXERCISES),...extra])]}
 const dayId=ds=>'day-'+ds;
 function getDay(ds){const d=state.docs[dayId(ds)];return Object.assign({date:ds,meals:[],water:0,workouts:[],weight:null},d?clone(d):{})}
 function allDays(){return Object.keys(state.docs).filter(k=>k.startsWith('day-')).map(k=>state.docs[k]).filter(d=>d&&d.date).sort((a,b)=>a.date<b.date?-1:1)}
@@ -288,6 +291,7 @@ function advice(e){
 }
 function suggest(name,ds){
   if(!name)return null;const l=lastEntry(name,ds);
+  if(!l&&TARGETS[name]){const[ns,nr,nt]=TARGETS[name];return {last:null,text:`Target: ${ns>1?ns+' sets × ':''}${nr} reps${nt?' ('+nt+')':''}. Pick a weight that leaves 1–2 reps in the tank.`,prefill:rep(ns,{reps:nr,kg:''})}}
   if(!l)return {last:null,text:isTimed(name)?'First time: hold for 20–30 s × 3 with good form.':'First time logging this. Pick a weight you can lift for 10 clean reps with 2 left in the tank.',prefill:rep(3,isTimed(name)?{reps:30,kg:0}:{reps:10,kg:''})};
   return Object.assign({prefill:rep(3,{reps:10,kg:''}),text:''},advice(l.e)||{},{last:l});
 }
@@ -416,7 +420,7 @@ function viewTrain(){
   const vol=w.filter(e=>e.type!=='cardio').reduce((a,e)=>a+(e.sets||[]).reduce((b,s)=>b+num(s.reps)*num(s.kg),0),0);
   const sets=w.filter(e=>e.type!=='cardio').reduce((a,e)=>a+(e.sets||[]).length,0);
   const burn=w.filter(e=>e.type==='cardio').reduce((a,e)=>a+num(e.kcal),0);
-  return dateNav(ds)+`<div class="card"><div class="ct">Quick start</div><div class="chips">${Object.keys(TEMPLATES).map(k=>`<button class="chip" data-act="template" data-v="${k}">${k}</button>`).join('')}<button class="chip" data-act="addCardio">🏃 Cardio</button></div><div class="muted small">Pick a session to see your target for each exercise, based on last time.</div></div>
+  return dateNav(ds)+`<div class="card"><div class="ct">Quick start · ${fmtDay(ds)}: ${splitFor(ds)==='Rest'?'Rest day 😴':splitFor(ds)+' day'}</div><div class="chips">${Object.keys(TEMPLATES).map(k=>`<button class="chip" data-act="template" data-v="${k}">${k}</button>`).join('')}<button class="chip" data-act="addCardio">🏃 Cardio</button></div><div class="muted small">Pick a session to see your target for each exercise, based on last time.</div></div>
   <button class="card" data-act="burnTable" style="width:100%;text-align:left;display:flex;align-items:center;gap:12px"><span style="font-size:26px">🔥</span><span style="flex:1"><b>Calorie burn table</b><br><span class="muted small">Treadmill speed × incline, swimming, bike and more</span></span><span class="muted">›</span></button>`+
   (w.length?`<div class="muted small" style="margin:4px 4px">${w.length} exercises · ${sets} sets${vol?` · ${r0(vol).toLocaleString()} kg volume`:''}${burn?` · ~${r0(burn)} kcal cardio`:''}</div>`+w.map(workoutCard).join(''):'<div class="card empty">No exercises logged for this day yet.</div>')+
   `<button class="fab" data-act="addEx">+ Add exercise</button>`;
@@ -647,7 +651,7 @@ function sheetTask(id){
 /* training */
 function sheetTemplate(name){const ds=state.date,list=TEMPLATES[name],done=new Set((getDay(ds).workouts||[]).map(e=>norm(e.name)));
   openSheet(`<h3>${esc(name)}</h3><div class="muted small">Tap an exercise to log it. Targets are based on your last session.</div>${list.map(ex=>{const s=suggest(ex,ds);return `<div class="item" data-ex="${esc(ex)}"><div><div>${done.has(norm(ex))?'✅ ':''}${esc(ex)}</div><div class="muted small">${s.last?`Last (${fmtShort(s.last.date)}): ${setsTxt(s.last.e).join(', ')}`:'Not logged yet'}</div><div class="small" style="color:${s.up?'var(--blue)':'var(--accent)'};margin-top:2px">${esc(s.text)}</div></div><span class="muted">›</span></div>`}).join('')}
-  <div class="tip" style="margin-top:12px">Warm up 5 min first. Keep 1–2 reps in reserve, and rest 60–90 s between sets.</div>`,p=>{$$('[data-ex]',p).forEach(el=>el.onclick=()=>sheetExercise(ds,null,el.dataset.ex))})}
+  <div class="tip" style="margin-top:12px">Warm up 5 min first, plus 1–2 light warm-up sets on the first exercise. Keep 1–2 reps in reserve, and rest 2–3 min between hard sets.</div>`,p=>{$$('[data-ex]',p).forEach(el=>el.onclick=()=>sheetExercise(ds,null,el.dataset.ex))})}
 function sheetExercise(ds,entry,presetName,cardio){
   let e=entry?clone(entry):{id:gen(),type:cardio?'cardio':'strength',name:presetName||(cardio?CARDIO[0]:''),sets:[],rpe:7,notes:'',minutes:30,km:''};
   if(!entry&&e.type==='strength'&&presetName)e.sets=clone(suggest(presetName,ds).prefill);
